@@ -82,6 +82,10 @@ class MainActivity : Activity() {
         }
         root.addView(title)
         root.addView(status)
+        root.addView(Button(this).apply {
+            text = "블루투스 게임패드 모드"
+            setOnClickListener { startActivity(Intent(this@MainActivity, BluetoothGamepadActivity::class.java)) }
+        })
         root.addView(ps5Info)
         root.addView(scan)
         root.addView(stop)
