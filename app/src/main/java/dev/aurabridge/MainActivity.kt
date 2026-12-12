@@ -28,6 +28,7 @@ class MainActivity : Activity() {
     private var usbConnection: UsbDeviceConnection? = null
     private var readerThread: Thread? = null
     private val reading = AtomicBoolean(false)
+    private var previousReport: ByteArray? = null
 
     private val permissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -58,7 +59,7 @@ class MainActivity : Activity() {
             setPadding(0, 12, 0, 8)
         }
         val ps5Info = TextView(this).apply {
-            text = "PS5 연결 안내\n현재 앱은 휠의 USB 입력을 휴대폰에서 읽습니다. PS5에 컨트롤러 신호를 보내려면 PS5 호환 입력 어댑터 또는 별도 중계 하드웨어가 필요합니다. 휴대폰 USB-C 포트는 지금 휠을 USB 호스트로 읽는 데 사용 중이므로, 이 앱만으로 PS5에 USB 게임패드로 직접 출력할 수는 없습니다. 인증 우회 기능은 사용하지 않습니다."
+            text = "PS5 중계 상태: 준비 전\n현재 확인된 것은 휠 → S25 입력까지입니다. PS5로 보내려면 PS5가 지원하는 정식 컨트롤러 어댑터/중계 장치가 필요합니다. S25의 USB-C 한 포트는 현재 휠을 읽는 호스트 역할이므로, 앱 업데이트만으로 PS5용 USB 컨트롤러 출력을 만들 수는 없습니다. 어댑터 모델을 확인하면 해당 장치에 맞는 연결 기능을 추가할 수 있습니다."
             textSize = 13f
             setPadding(0, 8, 0, 12)
         }
@@ -76,7 +77,7 @@ class MainActivity : Activity() {
         }
         output = TextView(this).apply {
             textSize = 13f
-            text = "USB-C OTG로 KMP4-111을 연결한 뒤 검색하세요.\n핸들·버튼·페달의 원시 입력값이 아래에 표시됩니다."
+            text = "연결 안내\n1) KMP4-111을 OTG로 연결하고 [USB 휠 검색]을 누르세요.\n2) 핸들·페달·버튼을 움직이면 바뀐 데이터 항목만 표시됩니다.\n3) 항목 번호와 숫자는 아직 실제 핸들/가속/브레이크 축으로 판별 전인 원시값입니다."
             setTextIsSelectable(true)
         }
         root.addView(title)
@@ -181,7 +182,10 @@ class MainActivity : Activity() {
         readerThread?.interrupt()
         reading.set(true)
         status.text = "휠 · 버튼 · 페달 입력을 읽는 중"
-        log("입력 수신 시작: 핸들 / 버튼 / 가속 페달 / 브레이크 페달")
+        previousReport = null
+        log("입력 읽기 시작됨")
+        log("이제 핸들, 가속 페달, 브레이크 페달, 버튼을 하나씩 움직여 보세요.")
+        log("움직일 때 달라지는 데이터 항목을 비교해 각 조작을 구분합니다.")
         val buffer = ByteArray(maxOf(endpoint.maxPacketSize, 64))
         readerThread = Thread {
             var reportCount = 0
@@ -190,9 +194,26 @@ class MainActivity : Activity() {
                 if (count > 0) {
                     reportCount++
                     val bytes = buffer.copyOf(count)
-                    val hex = bytes.joinToString(" ") { "%02X".format(it.toInt() and 0xFF) }
-                    val decimal = bytes.joinToString(" ") { (it.toInt() and 0xFF).toString() }
-                    log("입력 #$reportCount [$count 바이트] 16진수: $hex | 숫자: $decimal")
+                    val previous = previousReport
+                    if (previous == null || !bytes.contentEquals(previous)) {
+                        val changes = if (previous == null) {
+                            bytes.indices.joinToString(", ") { index ->
+                                "항목 ${index + 1}: ${bytes[index].toInt() and 0xFF}"
+                            }
+                        } else {
+                            bytes.indices
+                                .filter { it >= previous.size || bytes[it] != previous[it] }
+                                .joinToString(", ") { index ->
+                                    val oldValue = if (index < previous.size) previous[index].toInt() and 0xFF else -1
+                                    val newValue = bytes[index].toInt() and 0xFF
+                                    "항목 ${index + 1}: $oldValue → $newValue"
+                                }
+                        }
+                        log("조작 입력 변화 감지 (#$reportCount)")
+                        log(changes.ifBlank { "데이터 길이가 변경됨: ${bytes.size}바이트" })
+                        log("설명: 항목 번호는 USB 데이터의 위치이며, 숫자는 장치가 보낸 값입니다. 아직 어떤 항목이 핸들/가속/브레이크인지는 보정 전입니다.")
+                        previousReport = bytes
+                    }
                 }
             }
         }.apply {
