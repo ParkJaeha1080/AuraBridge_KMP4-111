@@ -103,6 +103,24 @@ class MainActivity : Activity() {
         log("Descriptor scan complete. This build does not yet read HID reports or emulate a controller.")
     }
 
+    // Some wheels expose their B button to Android as the system BACK key.
+    // Consume BACK only when it comes from an external input device (the wheel),
+    // so the wheel cannot accidentally close AuraBridge.
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.device?.isExternal == true) {
+            log("Ignored BACK key from external device: ${event.device?.name ?: "unknown"}")
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.device?.isExternal == true) {
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
+    }
+
     override fun onDestroy() {
         unregisterReceiver(permissionReceiver)
         super.onDestroy()
