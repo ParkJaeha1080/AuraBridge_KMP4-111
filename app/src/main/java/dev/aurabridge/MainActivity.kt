@@ -166,7 +166,8 @@ class MainActivity : Activity() {
     }
 
     private fun startReader(connection: UsbDeviceConnection, endpoint: UsbEndpoint) {
-        stopReader()
+        reading.set(false)
+        readerThread?.interrupt()
         reading.set(true)
         status.text = "Reading wheel, buttons and pedals..."
         val buffer = ByteArray(maxOf(endpoint.maxPacketSize, 64))
